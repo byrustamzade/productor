@@ -124,7 +124,9 @@ routes/              Web, admin, API, and console routes
 tests/               Unit and feature tests
 ```
 
-## Contributing and Security
+## Contributing, Security, and License
 
 - Contributing guide: [CONTRIBUTING.md](CONTRIBUTING.md)
 - Security policy: [SECURITY.md](SECURITY.md)
+- Publishing checklist: [PUBLISHING.md](PUBLISHING.md)
+- License: [MIT](LICENSE)
