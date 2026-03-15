@@ -1,0 +1,16 @@
+<?php
+
+use Productor\Commandor\Commandor;
+
+class {{ class }} extends Commandor
+{
+    /**
+     * Run the command.
+     *
+     * @return void
+     */
+    public function up()
+    {
+
+    }
+}

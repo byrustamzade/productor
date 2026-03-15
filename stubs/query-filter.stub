@@ -1,0 +1,22 @@
+<?php
+
+namespace {{ namespace }};
+
+class {{ class }}
+{
+    /**
+     * Execute query builder.
+     *
+     * @return builder
+     */
+    public function handle($request, $next)
+    {
+        $builder = $next($request);
+
+        if (request()->filled('item')) {
+            //
+        }
+
+        return $builder;
+    }
+}
