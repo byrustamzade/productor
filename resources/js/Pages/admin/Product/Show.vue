@@ -209,7 +209,7 @@
 </template>
 
 <script>
-import {Inertia} from "@inertiajs/inertia";
+import {router as Inertia} from "@inertiajs/vue3";
 
 export default {
     name: "Show",

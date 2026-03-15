@@ -13,11 +13,6 @@ trait GeneralTrait
         return json_decode($fileData, true);
     }
 
-    public function urlXmlToArray($fileUrl)
-    {
-        return $this->xmlDataAsArray($fileUrl);
-    }
-
     public function xmlToArray($fileName)
     {
         return $this->xmlDataAsArray(Storage::disk('public')->path($fileName));

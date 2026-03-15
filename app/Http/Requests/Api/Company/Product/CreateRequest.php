@@ -37,7 +37,7 @@ class CreateRequest extends FormRequest
                 ->whereIn('barcode', $barcodes)
                 ->get();
 
-            $this->merge(['available_products', $productIds]);
+            $this->merge(['available_products' => $productIds]);
         }
     }
 

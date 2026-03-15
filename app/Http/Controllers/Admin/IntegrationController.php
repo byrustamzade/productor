@@ -7,12 +7,12 @@ use App\QueryFilters\Admin\Integration\ValidatedFilter;
 use App\QueryFilters\Admin\Integration\IsActiveFilter;
 use App\QueryFilters\Admin\Integration\CompanyFilter;
 use App\Http\Requests\Admin\Integration\EditRequest;
-use App\Traits\Integration\DownloadFilesTrait;
 use App\Jobs\Product\IntegrateProductsJob;
-use App\Traits\Integration\ProcessTrait;
 use Illuminate\Support\Facades\Storage;
 use App\Jobs\Integration\ReApproveJob;
 use App\Http\Controllers\Controller;
+use App\Services\Integration\IntegrationDataService;
+use App\Services\Integration\IntegrationFileDownloaderService;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Pipeline\Pipeline;
 use App\Models\IntegrationField;
@@ -25,7 +25,16 @@ use Inertia\Inertia;
 
 class IntegrationController extends Controller
 {
-    use ProcessTrait, DownloadFilesTrait;
+    private IntegrationDataService $integrationDataService;
+    private IntegrationFileDownloaderService $integrationFileDownloaderService;
+
+    public function __construct(
+        IntegrationDataService $integrationDataService,
+        IntegrationFileDownloaderService $integrationFileDownloaderService
+    ) {
+        $this->integrationDataService = $integrationDataService;
+        $this->integrationFileDownloaderService = $integrationFileDownloaderService;
+    }
 
     public function index(Request $request)
     {
@@ -77,6 +86,7 @@ class IntegrationController extends Controller
     public function store(FirstStepStoreRequest $request)
     {
         $validated = $request->validated();
+        $password = $validated['password'] ?? null;
 
         $fields = IntegrationField::where('is_active', 1)
             ->orderBy('order')
@@ -95,7 +105,7 @@ class IntegrationController extends Controller
             'image_base_url' => $validated['image_base_url'] ?? null,
             'type' => $validated['type'] ?? null,
             'username' => $validated['username'] ?? null,
-            'password' => base64_encode($validated['password'] ?? null),
+            'password' => is_string($password) && $password !== '' ? base64_encode($password) : null,
             'token' => $validated['token'] ?? null,
             'login_type' => $validated['login_type'] ?? null,
             'options' => $options,
@@ -119,11 +129,11 @@ class IntegrationController extends Controller
         }
 
         if ($integration->type === 'xml') {
-            $content = $this->xmlToArray($integration->files[0]);
-            $content = $this->getArrayData($content);
+            $content = $this->integrationDataService->parseXmlFile($integration->files[0]);
+            $content = $this->integrationDataService->extractArrayData($content);
             $content = is_array($content) ? array_slice($content, 0, 1000) : [];
         } else {
-            $content = $this->jsonToArray($integration->files[0]);
+            $content = $this->integrationDataService->parseJsonFile($integration->files[0]);
         }
 
         $fields = IntegrationField::where('is_active', 1)
@@ -172,43 +182,7 @@ class IntegrationController extends Controller
             'url' => 'required|url'
         ]);
 
-        $integration->load('company');
-
-        $url = $validated['url'];
-
-        if ($integration->type === 'xml') {
-            $file = $this->downloadXmlFiles($url, $integration);
-
-            $files = $integration->files;
-            $files[] = $file;
-            $files = array_unique($files);
-
-            $integration->documents = array_values($files);
-            $integration->is_active = 1;
-            $integration->save();
-        } else if ($integration->type === 'api') {
-            $file = $this->downloadApiFiles($url, $integration, true);
-
-            $files = $integration->files;
-            $files[] = $file;
-
-            $documents = [];
-
-            foreach ($files as $file) {
-                if (is_string($file)) {
-                    $documents[] = $file;
-                } else if (is_array($file)) {
-                    foreach ($file as $item) {
-                        $documents[] = $item;
-                    }
-                }
-            }
-
-            $documents = array_unique($documents);
-            $integration->documents = $documents;
-            $integration->is_active = 1;
-            $integration->save();
-        }
+        $this->integrationFileDownloaderService->downloadAndAttachFile($integration, $validated['url']);
 
         $response = [
             'success' => "Files downloaded successfully."
@@ -226,14 +200,14 @@ class IntegrationController extends Controller
         try {
             if ($integration->files && $integration->files[0]) {
                 if ($integration->type === 'xml') {
-                    $content = $this->xmlToArray($integration->files[0]);
-                    $productData = $this->getArrayData($content);
-                    $productData = array_slice($productData, 0, 100);
-                    $products = $this->getData($integration, $productData);
+                    $content = $this->integrationDataService->parseXmlFile($integration->files[0]);
+                    $productData = $this->integrationDataService->extractArrayData($content);
+                    $productData = is_array($productData) ? array_slice($productData, 0, 100) : [];
+                    $products = $this->integrationDataService->mapProducts($integration, $productData);
                     $content = $products->take(50);
                 } else {
-                    $content = $this->jsonToArray($integration->files[0]);
-                    $products = $this->getData($integration, $content);
+                    $content = $this->integrationDataService->parseJsonFile($integration->files[0]);
+                    $products = $this->integrationDataService->mapProducts($integration, $content);
                     $content = $products->take(50);
                 }
             }
@@ -328,8 +302,8 @@ class IntegrationController extends Controller
             . json_encode($integration->toArray(), JSON_THROW_ON_ERROR) . "</i>";
         $integration->createLog($message);
 
-        return Inertia::render('admin/Integration/Add/SecondStep', [
-            'integration' => $integration
+        return redirect()->route('integrations.download-files.view', $integration)->with([
+            'success' => 'Integration updated successfully'
         ]);
     }
 
@@ -337,15 +311,16 @@ class IntegrationController extends Controller
     {
         $data = null;
         $parameters = [];
+        $response = [];
 
         foreach ($integration->files as $key => $file) {
             $path = Storage::disk('public')->path($file);
             if ($key === 0 && !empty($file) && file_exists($path)) {
                 if ($integration->type === 'xml') {
-                    $data = $this->xmlToArray($file);
-                    $data = $this->getArrayData($data);
-                    $data = $this->getData($integration, $data);
-                    $features = getFeatures();
+                    $data = $this->integrationDataService->parseXmlFile($file);
+                    $data = $this->integrationDataService->extractArrayData($data);
+                    $data = is_array($data) ? $data : [];
+                    $data = $this->integrationDataService->mapProducts($integration, $data);
                     $parameters['gender'] = array_values(array_unique($data->pluck('gender')->toArray()));
                     $parameters['category'] = array_values(array_unique($data->pluck('categories')->toArray()));
 
@@ -367,8 +342,8 @@ class IntegrationController extends Controller
                     }
 
                 } else {
-                    $data = $this->jsonToArray($file);
-                    $data = $this->getData($integration, $data);
+                    $data = $this->integrationDataService->parseJsonFile($file);
+                    $data = $this->integrationDataService->mapProducts($integration, $data);
                     $features = getFeatures();
                     foreach ($features as $feature) {
                         $parameters[$feature->key] = array_values(array_unique($data->pluck($feature->key)->toArray()));

@@ -1,7 +1,6 @@
 <?php
 
 use App\Http\Controllers\HealthCheckController;
-use App\Http\Controllers\TestController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -18,5 +17,3 @@ use Illuminate\Support\Facades\Route;
 Route::view('/', 'welcome');
 
 Route::get('/healthz', HealthCheckController::class)->name('healthz');
-
-Route::get('/test', [TestController::class, 'test']);

@@ -8,7 +8,7 @@ use App\Models\Brand;
 
 trait ProcessTrait
 {
-    use GeneralTrait, SingleProductTrait, MultiProductTrait, ImageTrait, CategoryTrait;
+    use GeneralTrait, MultiProductTrait, CategoryTrait;
 
     private $settings = [];
     private $integration = [];
@@ -56,14 +56,4 @@ trait ProcessTrait
         return $this->getMultiProduct($products);
     }
 
-    private function prepareKeys()
-    {
-        foreach ($this->settings as $key => $value) {
-            if ($key === 'discount_price') {
-                $this->discountPriceKey = $value;
-            } else {
-                $this->{$key . 'Key'} = $value;
-            }
-        }
-    }
 }

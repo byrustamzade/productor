@@ -5,7 +5,6 @@ namespace App\Http\Requests\Api\Company\Product;
 use App\Traits\Validation\Product\EditProductTrait;
 use Illuminate\Foundation\Http\FormRequest;
 use App\Traits\Validation\ValidationTrait;
-use Illuminate\Support\Facades\DB;
 
 class EditRequest extends FormRequest
 {

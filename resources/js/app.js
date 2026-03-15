@@ -28,10 +28,14 @@ createInertiaApp({
             .component('warning-alert', Warning)
             .component('multiselect', Multiselect)
             .mount(el)
+
+        const sidebarElement = document.getElementById('sidebarmenu')
+        if (sidebarElement) {
+            createApp({})
+                .use(plugin)
+                .component('sidebar-menu', SideBar)
+                .component('InertiaLink', Link)
+                .mount(sidebarElement)
+        }
     },
 })
-
-createApp({})
-    .component('sidebar-menu', SideBar)
-    .component('InertiaLink', Link)
-    .mount('#sidebarmenu');

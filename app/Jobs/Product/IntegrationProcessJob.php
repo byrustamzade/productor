@@ -2,10 +2,10 @@
 
 namespace App\Jobs\Product;
 
-use App\Traits\Integration\DownloadFilesTrait;
+use App\Services\Integration\IntegrationDataService;
+use App\Services\Integration\IntegrationFileDownloaderService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
-use App\Traits\Integration\ProcessTrait;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Bus;
@@ -17,12 +17,14 @@ use Illuminate\Bus\Batch;
 
 class IntegrationProcessJob implements ShouldQueue
 {
-    use Batchable, Dispatchable, InteractsWithQueue, Queueable, SerializesModels, ProcessTrait, DownloadFilesTrait;
+    use Batchable, Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     public $timeout = 3590;
     public $tries = 1;
 
     private $integrator, $jobs, $files, $type;
+    private IntegrationDataService $integrationDataService;
+    private IntegrationFileDownloaderService $integrationFileDownloaderService;
 
     /**
      * Create a new job instance.
@@ -42,8 +44,14 @@ class IntegrationProcessJob implements ShouldQueue
      *
      * @return void
      */
-    public function handle()
+    public function handle(
+        IntegrationDataService $integrationDataService,
+        IntegrationFileDownloaderService $integrationFileDownloaderService
+    )
     {
+        $this->integrationDataService = $integrationDataService;
+        $this->integrationFileDownloaderService = $integrationFileDownloaderService;
+
         try {
             Log::channel('daily')->info('Process integration start:', ['info' => 'done']);
 
@@ -119,17 +127,18 @@ class IntegrationProcessJob implements ShouldQueue
 
         foreach ($files as $index => $file) {
             if ($integration->type === 'xml') {
-                $data = $this->xmlToArray($file);
+                $data = $this->integrationDataService->parseXmlFile($file);
                 $this->files[$integration->company->name][] = $file;
             } else {
-                $data = $this->jsonToArray($file);
+                $data = $this->integrationDataService->parseJsonFile($file);
                 $this->files[$integration->company->name][] = $file;
             }
 
             Log::channel('daily')->info('Process integration data process start for file ' . $index . ' start:', ['info' => 'done']);
+            $storeData = null;
             try {
-                $products = $this->getArrayData($data);
-                $storeData = $this->getData($integration, $products);
+                $products = $this->integrationDataService->extractArrayData($data);
+                $storeData = $this->integrationDataService->mapProducts($integration, $products);
                 $totalData = $storeData->count();
                 echo 'File: ' . $index . ' products: ' . $totalData . PHP_EOL;
             } catch (\Exception $e) {
@@ -164,19 +173,16 @@ class IntegrationProcessJob implements ShouldQueue
             $arrayFiles = [];
 
             foreach ($urls as $url) {
-                if ($integration->type === 'xml') {
-                    $files[] = $this->downloadXmlFiles($url, $integration);
+                $file = $this->integrationFileDownloaderService->downloadFile($integration, $url);
+                if (!is_array($file)) {
+                    $files[] = $file;
                 } else {
-                    $file = $this->downloadApiFiles($url, $integration);
-                    if (!is_array($file)) {
-                        $files[] = $file;
-                    } else {
-                        $arrayFiles[] = $file;
-                    }
+                    $arrayFiles[] = $file;
                 }
             }
-            $arrayFiles = array_merge(...$arrayFiles);
-            $files = array_merge($files, $arrayFiles);
+            if (!empty($arrayFiles)) {
+                $files = array_merge($files, ...$arrayFiles);
+            }
             $files = array_unique($files);
 
             $integration->documents = array_values($files);

@@ -56,16 +56,15 @@ trait DownloadFilesTrait
      */
     private function downloadApiFiles($url, Integration $integration, $limited = false)
     {
+        $this->jsonData = [];
+        $this->totalProducts = 0;
+
         if ($integration->login_type === 'basic') {
 
             $options = json_decode($integration->options, true);
             $token = base64_encode($integration->username . ':' . base64_decode($integration->password));
             $requestData = [
                 'query' => $options,
-                'curl_headers' => [
-                    'Accept: application/json',
-                    'Authorization: Basic ' . $token
-                ],
                 'headers' => [
                     'Authorization' => 'Basic ' . $token
                 ],
@@ -201,75 +200,5 @@ trait DownloadFilesTrait
 
         echo "end function" . PHP_EOL;
 //        Log::channel('daily')->info('Download files:', ['info' => 'end pool']);
-    }
-
-    //Old usage
-    private function bulkGetData($baseUrl, $requestData, $start, $end)
-    {
-        try {
-            $urls = [];
-
-            for ($i = $start; $i <= $end; $i++) {
-                $requestData['query']['page'] = $i;
-                $urls[] = $baseUrl . '?' . http_build_query($requestData['query']);
-            }
-
-            $multiCurl = array();
-
-            // multi handle
-            $mh = curl_multi_init();
-            set_time_limit(1000);
-
-            foreach ($urls as $i => $url) {
-                // URL from which data will be fetched
-                $multiCurl[$i] = curl_init();
-                curl_setopt($multiCurl[$i], CURLOPT_URL, $url);
-                curl_setopt($multiCurl[$i], CURLOPT_HEADER, 0);
-                curl_setopt($multiCurl[$i], CURLOPT_HTTPHEADER, $requestData['curl_headers']);
-                curl_setopt($multiCurl[$i], CURLOPT_RETURNTRANSFER, true);
-                curl_setopt($multiCurl[$i], CURLOPT_TIMEOUT, 3);
-                curl_setopt($multiCurl[$i], CURLOPT_AUTOREFERER, true);
-                curl_setopt($multiCurl[$i], CURLOPT_FAILONERROR, true);
-                curl_setopt($multiCurl[$i], CURLOPT_FOLLOWLOCATION, true);
-                curl_setopt($multiCurl[$i], CURLOPT_CONNECTTIMEOUT_MS, 3000);
-                curl_multi_add_handle($mh, $multiCurl[$i]);
-            }
-            curl_multi_setopt($mh, CURLMOPT_MAXCONNECTS, 5);
-
-            $active = null;
-            do {
-                $mrc = curl_multi_exec($mh, $active);
-            } while ($mrc === CURLM_CALL_MULTI_PERFORM);
-
-            while ($active && $mrc === CURLM_OK) {
-                // Wait for activity on any curl-connection
-                if (curl_multi_select($mh) === -1) {
-                    usleep(1);
-                }
-
-                // Continue to exec until curl is ready to
-                // give us more data
-                do {
-                    $mrc = curl_multi_exec($mh, $active);
-                } while ($mrc === CURLM_CALL_MULTI_PERFORM);
-            }
-
-            echo 'After execution.' . PHP_EOL;
-            // get content and remove handles
-            foreach ($multiCurl as $key => $ch) {
-                $result = curl_multi_getcontent($ch);
-                $data = json_decode($result, true);
-                if (!empty($data)) {
-                    $this->jsonData[] = $data;
-                    $this->totalProducts += count($data);
-                }
-                curl_multi_remove_handle($mh, $ch);
-            }
-            // close
-            curl_multi_close($mh);
-        } catch (\Exception $e) {
-            $message = 'Error: ' . $e->getMessage();
-            Log::channel('daily')->info('Integrate load from url exception:', ['error' => $message]);
-        }
     }
 }

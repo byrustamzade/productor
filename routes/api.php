@@ -6,7 +6,6 @@ use App\Http\Controllers\Api\Product\SearchController;
 use App\Http\Controllers\Api\CompanyController;
 use App\Http\Controllers\Api\OauthController;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Http\Request;
 
 /*
 |--------------------------------------------------------------------------

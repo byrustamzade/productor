@@ -7,7 +7,7 @@ use App\Models\Product\Product;
 
 trait GeneralTrait
 {
-    use AggregationTrait, DefaultSearchTrait, CategorySearchTrait, LatestSearchTrait, BestSellerSearchTrait;
+    use AggregationTrait, DefaultSearchTrait, CategorySearchTrait, LatestSearchTrait;
 
     private function getProducts(string $searchType, array $searchData)
     {
@@ -29,8 +29,6 @@ trait GeneralTrait
                 $elasticData = $this->getLatestSearchData($filters);
                 $products = $this->getElasticProducts($elasticData, 500, ['field' => 'id', 'direction' => 'desc']);
                 $content = $this->prepareDataForResponse($products);
-            } elseif ($searchType === 'bestseller') {
-                //Bestseller
             }
 
             if (!empty($content)) {

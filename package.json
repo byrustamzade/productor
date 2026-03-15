@@ -25,7 +25,6 @@
         "@emotion/react": "^11.4.1",
         "@emotion/styled": "^11.3.0",
         "@inertiajs/core": "^2.3.18",
-        "@inertiajs/inertia": "^0.11.1",
         "@inertiajs/vue3": "^2.3.18",
         "@vueform/multiselect": "^2.3.2",
         "animate": "^1.0.0",
